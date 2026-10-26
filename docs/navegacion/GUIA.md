@@ -16,7 +16,7 @@ Nada de esto se ha probado en la Martha real.
 ## 0. Una vez
 
 ```bash
-git clone https://github.com/shdeza12/Navigation-MARTHA.git ~/martha_ws_oficial
+git clone https://github.com/AndesRobot-Oficial/Navegation ~/martha_ws_oficial
 cd ~/martha_ws_oficial
 ```
 

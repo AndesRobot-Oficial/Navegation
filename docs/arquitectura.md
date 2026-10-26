@@ -186,7 +186,7 @@ contrato.
 
 ## Diferencias conocidas entre la página y este workspace
 
-Estado al 2026-10-24. La página dice cómo debe quedar el robot; aquí, lo que todavía no coincide.
+Estado al 2026-10-26. La página dice cómo debe quedar el robot; aquí, lo que todavía no coincide.
 
 **Robot y simulación**
 
@@ -203,6 +203,9 @@ Estado al 2026-10-24. La página dice cómo debe quedar el robot; aquí, lo que 
   `/base/wheel_odom` y también `/base/imu` (el giro Z llega por el mismo puerto, así que no hay
   `imu_driver_node` aparte, y su frame es `imu_link`). `odom_ekf_node` es el EKF de la tesis.
   Todavía no escucha `/base/emergency_stop`.
+- **`robot_state_publisher` en el robot real**: lo levanta la base de Estructura junto con el
+  driver (`./robot.sh base` allá). Por eso `./robot.sh mapear` y `nav` de Navegación no lo lanzan
+  otra vez; `./robot.sh lidar` sí, porque sirve sin la base (`MODELO=true|false` lo fuerza).
 
 **Navegación (`andesrobot_navigation`, Nav2)**
 
@@ -216,9 +219,13 @@ Estado al 2026-10-24. La página dice cómo debe quedar el robot; aquí, lo que 
   20 y navegar 10). Sirve para probar y mapear; en el launch de competencia no se lanza.
 - **Filtro de la torre**: `filtro_torre.yaml` (laser_filters) borra los postes de la torre del scan
   y publica `/nav/scan_filtered`. Es interno de Navegación, como dice la página.
-- **Falta todavía**: `/nav/pose`, el servicio `/nav/set_initial_pose`, el modo mapeo (`slam_node`)
-  y los nodos `person_follower_node`, `look_controller_node` y `door_detector_node` con sus
-  interfaces (`/nav/follow_person`, `/nav/look`, `/nav/look_ahead`, `/nav/detect_door`).
+- **Modo mapeo** (2026-10-26): `slam_node` es slam_toolbox (online async) en `andesrobot_slam`.
+  Lee `/nav/scan_filtered` y publica `/nav/map` y la TF `map -> odom`; todavía no publica
+  `/nav/pose`. Se lanza con `./sim.sh mapear` o `./robot.sh mapear`; el mapa se guarda en
+  `maps/` y la competencia lo usa con map_server + AMCL.
+- **Falta todavía**: `/nav/pose`, el servicio `/nav/set_initial_pose` y los nodos
+  `person_follower_node`, `look_controller_node` y `door_detector_node` con sus interfaces
+  (`/nav/follow_person`, `/nav/look`, `/nav/look_ahead`, `/nav/detect_door`).
 
 ## Contrato completo
 

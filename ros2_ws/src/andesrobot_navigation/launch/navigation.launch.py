@@ -25,18 +25,25 @@ con remaps: en nav2_bringup (Humble) los tópicos son /map, /cmd_vel y /navigate
 """
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import LaunchConfigurationEquals
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+from nav2_common.launch import RewrittenYaml
 
 
 def generate_launch_description():
     pkg = FindPackageShare('andesrobot_navigation')
     use_sim_time = LaunchConfiguration('use_sim_time')
-    params = LaunchConfiguration('nav_params')
+    # El yaml trae use_sim_time: True en cada nodo, también en los costmaps (local_costmap y
+    # global_costmap son nodos aparte, que no reciben el use_sim_time de abajo). RewrittenYaml,
+    # como en nav2_bringup, cambia TODAS esas claves por el valor de este launch: sin eso, en
+    # Martha física (sin Gazebo que dé la hora) los costmaps quedan esperando un reloj que no llega.
+    params = RewrittenYaml(source_file=LaunchConfiguration('nav_params'),
+                           param_rewrites={'use_sim_time': use_sim_time}, convert_types=True)
     autostart = LaunchConfiguration('autostart')
 
     # Lo que comparten todos los nodos de Nav2: el yaml + el reloj.
@@ -45,15 +52,11 @@ def generate_launch_description():
     tf = [('/tf', 'tf'), ('/tf_static', 'tf_static')]
 
     # ---------------- Filtro del lidar ----------------
-    # Saca del scan los postes de la torre (ver config/filtro_torre.yaml).
-    filtro = Node(
-        package='laser_filters',
-        executable='scan_to_scan_filter_chain',
-        name='filtro_torre',
-        output='screen',
-        parameters=[PathJoinSubstitution([pkg, 'config', 'filtro_torre.yaml']),
-                    {'use_sim_time': use_sim_time}],
-        remappings=[('scan', '/nav/scan'), ('scan_filtered', '/nav/scan_filtered')],
+    # Saca del scan los postes de la torre (launch/filtro_torre.launch.py, el mismo del mapeo).
+    filtro = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([pkg, 'launch', 'filtro_torre.launch.py'])),
+        launch_arguments={'use_sim_time': use_sim_time}.items(),
     )
 
     # ---------------- Localización ----------------
