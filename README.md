@@ -122,12 +122,18 @@ el laptop (no en el contenedor):
    ```
 4. Comprueba que aparezcan `ls -l /dev/martha_*`.
 
-En modo robot, `docker/compose.robot.yaml` comparte `/dev` con el contenedor, y el ESP32 se
-conecta a ROS 2 con el **micro-ROS agent** que ya trae la imagen:
+En modo robot, `docker/compose.robot.yaml` comparte `/dev` con el contenedor. La **base**
+(ESP32) la maneja el driver de Estructura, `andesrobot_base_driver`, que la imagen descarga con
+versión fija (`docker/martha.repos`). Escucha `/cmd_vel` y publica `/base/odom` y la TF
+`odom → base_footprint` (también arranca `robot_state_publisher`; si ya lo corre otro launch,
+`modelo:=false`):
 
 ```bash
-ros2 run micro_ros_agent micro_ros_agent serial --dev /dev/martha_esp32 -b 115200
+ros2 launch andesrobot_base_driver base_driver.launch.py
 ```
+
+Sin las reglas udev: `port:=/dev/ttyUSB0`. Detalle (protocolo, timeout de 500 ms) en el
+[README del paquete](https://github.com/AndesRobot-Oficial/Structure-Embedded-Systems_MATHA/tree/main/ros2_ws/src/andesrobot_base_driver).
 
 El **LiDAR real** (RPLIDAR A2M8) se lanza así y publica `/nav/scan` (frame `laser`, ~10 Hz):
 
@@ -306,7 +312,7 @@ Navegación elige el mueble por esa dirección: con muebles juntos puede equivoc
 martha_ws/
 ├── sim.sh                     todo se lanza desde aquí
 ├── docker/                    imagen de Docker (la de milo_ws + lo que necesita Martha)
-│   ├── martha.repos           drivers que se compilan en la imagen (RPLIDAR, micro-ROS agent)
+│   ├── martha.repos           drivers que se compilan en la imagen (RPLIDAR y base, con versión fija)
 │   ├── compose.robot.yaml     extra para el laptop de Martha: acceso a los USB-serie
 │   └── udev/                  reglas para /dev/martha_esp32 y /dev/martha_lidar (en el host)
 ├── docs/navegacion/           informe de los lugares con nombre y GUIA.md (PPO, filtro, búsqueda)
@@ -353,9 +359,9 @@ en el robot real, los drivers. Nadie más cambia su código al pasar de uno a ot
 
 | Tópico / TF | Tipo | Quién lo publica | Simulación | Robot real |
 |---|---|---|---|---|
-| `/cmd_vel` | `geometry_msgs/Twist` (`linear.x`, `linear.y`, `angular.z`) | Navegación (filtro de seguridad) → Estructura | `planar_move` lo recibe | puente al ESP32 |
-| `/base/odom` + TF `odom → base_footprint` | `nav_msgs/Odometry` | Estructura | `planar_move` | EKF (ruedas + IMU) |
-| `/base/imu` | `sensor_msgs/Imu` | Estructura | plugin IMU | IMU real |
+| `/cmd_vel` | `geometry_msgs/Twist` (`linear.x`, `linear.y`, `angular.z`) | Navegación (filtro de seguridad) → Estructura | `planar_move` lo recibe | `base_driver_node` → ESP32 |
+| `/base/odom` + TF `odom → base_footprint` | `nav_msgs/Odometry` | Estructura | `planar_move` | `odom_ekf_node` (ruedas + IMU) |
+| `/base/imu` | `sensor_msgs/Imu` | Estructura | plugin IMU | giro Z del ESP32 (`base_driver_node`) |
 | `/nav/scan` | `sensor_msgs/LaserScan`, frame `laser` | Navegación | plugin ray | `sllidar_ros2` (A2M8) |
 | `/nav/safety_state` | `std_msgs/String` (`ok`, `slow`, `stop`) | Navegación (filtro de seguridad) | `safety_filter_node` | `safety_filter_node` |
 
@@ -376,8 +382,7 @@ Gazebo contra cajas (`andesrobot_safety/scripts/prueba_caja.py`).
 
 | Equipo | Qué | Paquete |
 |---|---|---|
-| Estructura | Base real: firmware micro-ROS del ESP32 (`/base/imu` y estado de las ruedas) y ros2_control en el laptop → `/base/wheel_odom` (el agent ya está en la imagen) | `firmware/`, `andesrobot_base` |
-| Estructura | EKF ruedas + IMU (`robot_localization`) → `/base/odom` | `andesrobot_base` |
+| Estructura | Probar en Martha la base real: puente serie con el ESP32 → `/base/wheel_odom` y `/base/imu`, EKF → `/base/odom` (ya está en la imagen, falta probarlo en el robot) | `andesrobot_base_driver` |
 | Estructura | Simulación mecanum completa: puente `/cmd_vel` → `mecanum_drive_controller` → `/base/odom` | `andesrobot_base` |
 | Navegación | SLAM (modo mapeo) en martha_ws. El driver del A2M8 real ya está (`lidar.launch.py`) y hay dos mapas reales del 2026-10-21 en `maps/` | `andesrobot_slam` |
 | Navegación | `/nav/pose` y el servicio `/nav/set_initial_pose` del contrato (hoy AMCL parte en la pose del launch) | `andesrobot_navigation` |

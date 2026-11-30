@@ -9,7 +9,7 @@ set -e
 source /opt/ros/humble/setup.bash
 # Gazebo Classic (rutas de modelos y plugins).
 source /usr/share/gazebo/setup.sh
-# Driver del RPLIDAR A2M8 (sllidar_ros2), compilado dentro de la imagen.
+# Drivers de martha.repos (LiDAR sllidar_ros2 y base andesrobot_base_driver), compilados en la imagen.
 source /opt/martha_drivers/install/setup.bash
 # Nuestro workspace, solo si ya se compiló alguna vez.
 [ -f /ros2_ws/install/setup.bash ] && source /ros2_ws/install/setup.bash

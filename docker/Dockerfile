@@ -33,7 +33,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 #   ros2-control / ros2-controllers  controller_manager y los controladores de ruedas
 #   gazebo-ros2-control    ros2_control dentro de Gazebo (ruedas mecanum con rodillos)
 #   libboost-system-dev    puerto serie para drivers en C++
-#   git                    para clonar el driver del lidar
+#   git                    para clonar los drivers de martha.repos (LiDAR y base)
 #   colcon                 la herramienta que compila el workspace
 #   mesa-utils             glxinfo (diagnóstico de GPU: ./sim.sh gpu)
 #   sudo, bash-completion, nano: comodidades dentro del contenedor
@@ -81,8 +81,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3-vcstool
 # Lo que Martha necesita y milo_ws no trae (capa aparte: lo de arriba queda igual a Milo).
 #   robot-localization        ekf_node = odom_ekf_node del contrato (ruedas + IMU -> /base/odom)
 #   mecanum-drive-controller  cinemática mecanum de ros2_control (ruedas con rodillos en Gazebo)
-#   python3-serial            abrir el puerto serie del ESP32 a mano (pruebas y diagnóstico; en
-#                             operación normal lo abre el micro-ROS agent, ver martha.repos)
+#   python3-serial            el puerto serie del ESP32 (base_driver_node y ./robot.sh serial)
 # El entrenamiento del PPO (torch, stable-baselines3, gymnasium) NO va aquí: pesa varios GB y el
 # robot no lo necesita, porque la política exportada (.npz) corre solo con numpy.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -91,19 +90,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3-serial \
     && rm -rf /var/lib/apt/lists/*
 
-# Drivers externos: el del RPLIDAR de Slamtec (también maneja el A2M8 de Martha) y el micro-ROS
-# agent (puente entre el ESP32 y ROS 2), listados con su versión exacta en martha.repos: así todos los PCs compilan exactamente lo
-# mismo, y las versiones se cambian en un solo archivo.
+# Drivers externos: el del RPLIDAR de Slamtec (también maneja el A2M8 de Martha) y el de la base
+# (andesrobot_base_driver, del repo de Estructura), listados con su versión exacta en
+# martha.repos: así todos los PCs compilan exactamente lo mismo, y las versiones se cambian en un
+# solo archivo.
 # Pasos: copiar martha.repos a la imagen, descargar los repos en /opt/martha_drivers/src, cargar
 # ROS ("." = source en sh), compilarlos en modo Release (optimizado) y sin sus pruebas
 # (BUILD_TESTING=OFF: no las corremos y piden paquetes de lint que la imagen no trae), y borrar
-# los temporales.
+# los temporales. --packages-ignore andesrobot_description: del clon de Estructura solo sirve el
+# driver de la base; el URDF lo compila cada repo en su ros2_ws (si no, habría dos). Es "ignore" y
+# no "skip": con skip colcon igual exige el URDF instalado porque el driver lo usa (modelo:=true).
 # Queda instalado en /opt/martha_drivers/install (entrypoint.sh y .bashrc lo cargan).
 COPY martha.repos /opt/martha_drivers/martha.repos
 RUN mkdir -p /opt/martha_drivers/src && cd /opt/martha_drivers \
  && vcs import src < martha.repos \
  && . /opt/ros/humble/setup.sh \
- && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+ && colcon build --packages-ignore andesrobot_description \
+      --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
  && rm -rf build log
 
 # Usuario con tu mismo UID/GID (los archivos de build no quedan de root en tu PC)
@@ -131,7 +134,7 @@ USER ${USERNAME}
 WORKDIR /ros2_ws
 
 # Configurar ~/.bashrc del usuario: cada terminal nueva dentro del contenedor carga ROS, Gazebo,
-# el driver del lidar y nuestro workspace (si ya está compilado), y tiene dos atajos:
+# los drivers (LiDAR y base) y nuestro workspace (si ya está compilado), y tiene dos atajos:
 #   cb      = compilar el workspace y recargarlo
 #   teleop  = teclado que publica en /cmd_vel (mientras no exista el filtro de seguridad)
 # ~/.gazebo se crea vacía para que el volumen gazebo_cache quede con dueño "ros".

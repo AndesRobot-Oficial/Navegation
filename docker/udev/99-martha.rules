@@ -1,5 +1,5 @@
 # Reglas udev de Martha: nombres FIJOS para los dos USB-serie de la base.
-#   /dev/martha_esp32   ESP32 (micro-ROS)   -> lo abre el micro-ROS agent
+#   /dev/martha_esp32   ESP32 de la base    -> lo abre base_driver_node (andesrobot_base_driver)
 #   /dev/martha_lidar   RPLIDAR A2M8        -> lo abre sllidar_ros2
 #
 # Por qué hacen falta: Linux numera los USB-serie en el orden en que aparecen (ttyUSB0, ttyUSB1),
