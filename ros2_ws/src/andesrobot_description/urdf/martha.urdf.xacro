@@ -7,9 +7,10 @@
        - el frame del lidar se llama "laser", igual que en Milo.
        - se agrega imu_link (la IMU real es de Estructura; en Gazebo la simula martha.sim.xacro).
      Las medidas son las de martha_nav. Con tower=true (el valor por defecto) es la Martha tal como
-     está construida, medida el 2026-10-21 con cinta, fotos y el propio lidar. Dos tablas de 5 mm
-     separadas 10 cm, el lidar sobre la de arriba a 0.19 m delante de base_link y la torre de
-     aluminio. Con tower=false queda el modelo original de martha_nav (el robot ROBOTS['martha'] de
+     está construida, medida el 2026-10-21 con cinta, fotos y el propio lidar y, tras montar el
+     elevador de la garra, el 2026-11-24. Dos tablas de 5 mm separadas 10 cm, el lidar sobre la de
+     arriba a 0.195 m delante de base_link y girado 180°, y la torre de aluminio con los motores del
+     elevador. Con tower=false queda el modelo original de martha_nav (el robot ROBOTS['martha'] de
      la tesis), sin tablas ni torre y con el lidar a 0.2325 m.
 
      Revisar el resultado
@@ -72,11 +73,15 @@
     <xacro:property name="wheel_pos_z" value="0.08" />
     <!-- built = la Martha real (tower=true). Casi todas las medidas de abajo dependen de esto. -->
     <xacro:property name="built" value="${'$(arg tower)' == 'true'}" />
-    <!-- Lidar. Distancia delante de base_link, el lidar_offset_x de martha_nav (0.19 m en la Martha
+    <!-- Lidar. Distancia delante de base_link, el lidar_offset_x de martha_nav (0.195 m en la Martha
          real, ROBOTS['martha_tower']; 0.2325 m en el modelo original, ROBOTS['martha']). -->
     <xacro:property name="lidar_length" value="0.04" />
     <xacro:property name="lidar_radius" value="0.0475" />
-    <xacro:property name="lidar_x" value="${0.19 if built else 0.2325}" />
+    <xacro:property name="lidar_x" value="${0.195 if built else 0.2325}" />
+    <!-- En la Martha real el lidar va montado girado 180°. El frame laser gira con él, así RViz,
+         AMCL y los costmaps ponen cada rayo por TF, y ppo_controller y el filtro de seguridad leen
+         el giro del TF. El driver no debe voltear el scan además. -->
+    <xacro:property name="lidar_yaw" value="${pi if built else 0}" />
     <!-- Caja de colisión del cuerpo, levantada del suelo para que apoyar las ruedas no cuente
          como choque. Mide 0.58 x 0.41 m, 2 cm más larga que la huella de 0.56 m para tapar las
          ruedas, así una pared siempre toca primero la caja y no una rueda. -->
@@ -201,7 +206,8 @@
     <joint name="laser_joint" type="fixed">
         <parent link="base_link" />
         <child link="laser" />
-        <origin xyz="${lidar_x} 0 ${scan_z if built else contact_shell_center_z + contact_shell_height/2 + lidar_length/2 + lidar_shell_clearance}"/>
+        <origin xyz="${lidar_x} 0 ${scan_z if built else contact_shell_center_z + contact_shell_height/2 + lidar_length/2 + lidar_shell_clearance}"
+                rpy="0 0 ${lidar_yaw}"/>
     </joint>
 
     <!-- IMU. Posición provisoria (centro del chasis); Estructura la corrige cuando la monte. -->
@@ -260,6 +266,14 @@
         <xacro:profile_bar name="tower_crossbar_front_high" x="${post_x_front}" y="0" z="${upper_board_top + crossbar_high_front + crossbar_sz/2}" sx="${profile}" sy="${inner_y}" sz="${crossbar_sz}" />
         <xacro:profile_bar name="tower_crossbar_rear_low" x="${post_x_rear}" y="0" z="${upper_board_top + crossbar_low + crossbar_sz/2}" sx="${profile}" sy="${inner_y}" sz="${crossbar_sz}" />
         <xacro:profile_bar name="tower_crossbar_rear_high" x="${post_x_rear}" y="0" z="${upper_board_top + crossbar_high_rear + crossbar_sz/2}" sx="${profile}" sy="${inner_y}" sz="${crossbar_sz}" />
+        <!-- Los motores del elevador de la garra sobre los postes delanteros y, a la izquierda, la
+             pieza entre los postes que a veces da una lectura. Son las cajas de
+             ROBOTS['martha_tower'].posts después de los 4 postes, ajustadas al scan (2026-11-24).
+             Los 6 cm de alto desde la tabla son estimados; basta con que crucen el plano del scan. -->
+        <xacro:property name="lift_z" value="${upper_board_top + 0.03}" />
+        <xacro:profile_bar name="tower_lift_motor_left" x="0.006" y="0.144" z="${lift_z}" sx="0.038" sy="0.044" sz="0.06" />
+        <xacro:profile_bar name="tower_lift_motor_right" x="0.022" y="-0.141" z="${lift_z}" sx="0.070" sy="0.032" sz="0.06" />
+        <xacro:profile_bar name="tower_lift_part_left" x="-0.1205" y="0.095" z="${lift_z}" sx="0.135" sy="0.010" sz="0.06" />
     </xacro:if>
 
     <!-- ======================= Ruedas ======================= -->
