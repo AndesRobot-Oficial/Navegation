@@ -193,8 +193,8 @@ Estado al 2026-10-24. La página dice cómo debe quedar el robot; aquí, lo que 
 - **Frame de la IMU**: el contrato dice `imu_link_1` (el nombre del URDF de MILO); el URDF de
   MARTHA usa `imu_link`. Hay que decidir uno antes de unir los dos robots.
 - **LiDAR de MARTHA**: la página lo tiene "por confirmar"; es el RPLIDAR A2M8 (`sllidar_ros2`),
-  0.19 m delante de `base_link`, con el plano del scan a 0.231 m del suelo (URDF medido el
-  2026-10-21).
+  0.195 m delante de `base_link` y girado 180°, con el plano del scan a 0.231 m del suelo (URDF
+  medido el 2026-10-21 y, tras el elevador de la garra, el 2026-11-24).
 - **`/base/odom` en Gazebo**: `planar_move` lo publica directo, sin `/base/wheel_odom` ni EKF. Está
   permitido por la página mientras el EKF no exista.
 - **Base real**: todavía no hay `base_driver_node`, `imu_driver_node` ni EKF en este repo. Lo

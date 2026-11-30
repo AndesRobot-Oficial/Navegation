@@ -4,6 +4,7 @@ Correr dentro del contenedor:
     cd /ros2_ws/src/andesrobot_description && python3 -m pytest -q test
 """
 import itertools
+import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -53,3 +54,18 @@ def test_topics_del_contrato_en_simulacion():
 
 def test_sin_plugins_fuera_de_simulacion():
     assert '<plugin' not in expand(drive='planar', sim=False)
+
+
+@pytest.mark.parametrize('tower', [True, False])
+def test_lidar_como_lo_espera_la_politica(tower):
+    # Martha real (perfil martha_tower de martha_nav): LiDAR a 0.195 m de base_link, girado 180°,
+    # y los motores del elevador de la garra, que cruzan el plano del scan. Sin torre, el modelo
+    # original de la tesis: 0.2325 m y sin girar.
+    robot = ET.fromstring(expand(drive='planar', sim=False, tower=tower))
+    origen = next(j for j in robot.findall('joint') if j.get('name') == 'laser_joint').find('origin')
+    x = float(origen.get('xyz').split()[0])
+    yaw = float((origen.get('rpy') or '0 0 0').split()[2])
+    assert x == pytest.approx(0.195 if tower else 0.2325)
+    assert yaw == pytest.approx(math.pi if tower else 0.0)
+    links = {link.get('name') for link in robot.findall('link')}
+    assert ({'tower_lift_motor_left', 'tower_lift_motor_right'} <= links) == tower

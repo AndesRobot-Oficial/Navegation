@@ -5,17 +5,22 @@ sigue pidiendo la ruta a NavFn y sigue mandando "sigue esta ruta" por /follow_pa
 la atiende. Por eso /nav/navigate_to_pose, ir_a, los waypoints y AMCL no cambian.
 
 La lógica viene de la tesis (el paquete martha_nav, una copia en este workspace) y la política de
-policies/martha_holo.npz: exportada a .npz, corre solo con numpy, sin PyTorch.
+policies/martha_tower_holo_thin_rev.npz: exportada a .npz, corre solo con numpy, sin PyTorch.
 
 Entradas:  acción /follow_path (nav2_msgs/FollowPath)   la ruta que hay que seguir, en frame map
            /nav/scan (sensor_msgs/LaserScan)            el scan SIN filtrar: la política se entrenó
                                                         viendo los postes de la torre
            /base/odom (nav_msgs/Odometry)               la velocidad medida
            TF map -> base_footprint                     dónde está el robot (AMCL)
+           TF base_footprint -> laser                   cómo va montado el LiDAR (una vez)
 Salida:    /nav/cmd_vel_planner (geometry_msgs/Twist)   va a twist_mux, como lo que publica Nav2
 
 A diferencia de DWB, no pasa por velocity_smoother: la política ya aprendió con los límites y el
 retardo del robot, y agregarle un filtro cambiaría la dinámica con que se entrenó.
+
+speed_scale (como en el ppo_local_planner de la tesis) multiplica la velocidad que da la política:
+1 es la velocidad del entrenamiento; más de 1 la hace ir más rápido, hasta el límite del firmware.
+El ajuste final no cambia.
 """
 import threading
 
@@ -72,6 +77,9 @@ class PpoController(Node):
         self.tiempo_final = self.declare_parameter('tiempo_final', 15.0).value
         self.base_frame = self.declare_parameter('base_frame', 'base_footprint').value
         self.map_frame = self.declare_parameter('map_frame', 'map').value
+        self.speed_scale = self.declare_parameter('speed_scale', 1.0).value
+        if not self.speed_scale > 0:
+            raise RuntimeError(f'speed_scale tiene que ser mayor que 0, no {self.speed_scale}')
 
         modelo = NumpyPolicy(politica)
         ajustes = modelo.settings
@@ -87,6 +95,7 @@ class PpoController(Node):
         self.buffer = Buffer()
         self.listener = TransformListener(self.buffer, self)
         self.scan = self.t_scan = self.t_odom = None
+        self.lidar_yaw = None             # giro del frame del LiDAR en base_frame, leído una vez
         self.velocidad = (0.0,) * (self.dim if self.dim == 3 else 2)
         self.lock = threading.Lock()
         self.actual = None                # el Recorrido que se está siguiendo
@@ -109,11 +118,29 @@ class PpoController(Node):
                                      handle_accepted_callback=self.aceptar,
                                      callback_group=accion)
         self.get_logger().info(f"PPO listo: {politica}, robot {ajustes['robot']}, "
-                               f'acción {self.dim}D, llegada {self.llegada_xy} m')
+                               f'acción {self.dim}D, llegada {self.llegada_xy} m, '
+                               f'velocidad x{self.speed_scale}')
 
     # ---------------- Entradas ----------------
     def on_scan(self, msg):
-        self.scan = scan_to_arrays(msg)
+        # La política quiere los ángulos desde el eje x del robot, y en Martha el LiDAR va girado
+        # 180°: el URDF lo dice por TF. Sin ese TF el scan se descarta (y el robot para por
+        # sensores viejos). La distancia en x no se lee: la política la trae en su perfil
+        # (lidar_offset_x), y aquí solo se avisa si el URDF dice otra cosa.
+        if self.lidar_yaw is None:
+            try:
+                tf = self.buffer.lookup_transform(self.base_frame, msg.header.frame_id, Time())
+            except Exception:  # noqa: BLE001 - al arrancar es normal que todavía no haya TF
+                return self.get_logger().warning(
+                    f'sin TF {self.base_frame} -> {msg.header.frame_id}', throttle_duration_sec=2.0)
+            self.lidar_yaw = yaw_of(tf.transform.rotation)
+            x = tf.transform.translation.x
+            self.get_logger().info(f'LiDAR en {self.base_frame}: x {x:.3f} m, '
+                                   f'giro {np.degrees(self.lidar_yaw):+.1f}°')
+            if abs(x - self.robot.lidar_offset_x) > 0.01:
+                self.get_logger().warning(f'el URDF pone el LiDAR a {x:.3f} m y la política lo '
+                                          f'espera a {self.robot.lidar_offset_x} m')
+        self.scan = scan_to_arrays(msg, self.lidar_yaw)
         self.t_scan = self.get_clock().now()
 
     def on_odom(self, msg):
@@ -228,10 +255,11 @@ class PpoController(Node):
             if not self.progreso.va_bien(pose[0], pose[1], ahora):
                 return self.terminar('abort', 'sin progreso: Nav2 probará sus recuperaciones')
             *velocidades, _info = self.core.compute(r.ruta, pose, rangos, angulos, self.velocidad)
-            cmd.linear.x = float(velocidades[0])
+            k = self.speed_scale
+            cmd.linear.x = k * float(velocidades[0])
             if self.dim == 3:
-                cmd.linear.y = float(velocidades[1])
-            cmd.angular.z = float(velocidades[-1])
+                cmd.linear.y = k * float(velocidades[1])
+            cmd.angular.z = k * float(velocidades[-1])
         self.pub.publish(cmd)
 
         feedback = FollowPath.Feedback()

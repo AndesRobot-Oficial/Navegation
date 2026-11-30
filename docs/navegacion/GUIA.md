@@ -32,11 +32,13 @@ otra simulación abierta de Martha, ciérrala antes: usan el mismo contenedor (`
 | 2 | `./sim.sh ir indoor base sofa table` | mandar a Martha, uno después del otro |
 
 Espera dos veces **«Managed nodes are active»** en la terminal 1 antes de usar la 2. En el log tiene
-que salir `PPO listo: /policies/martha_holo.npz`.
+que salir `PPO listo: /policies/martha_tower_holo_thin_rev.npz`.
 
 - Nav2 calcula la ruta y la política PPO decide las velocidades. Al llegar a 0.3 m de la meta, un
   ajuste final deja a Martha en la pose y orientación del waypoint (0.12 m, 0.15 rad).
 - Para comparar con el controlador clásico de Nav2: `./sim.sh nav casa dwb`.
+- La política va a la velocidad con que se entrenó. Para que vaya más rápido (o más lento), se lanza
+  `navigation.launch.py` con `speed_scale:=1.5` (el firmware recorta lo que pase de su límite).
 - En RViz también sirve **2D Goal Pose** (clic en el mapa y arrastrar para la orientación).
 
 Cómo encaja (detalles en [`policies/README.md`](../../policies/README.md)):
@@ -127,7 +129,7 @@ sola en `ros2_ws/` de tu PC.
 | Problema | Solución |
 |---|---|
 | `ir` o `buscar` se quedan en *Esperando…* | Nav2 no terminó de arrancar: Ctrl+C en la terminal 1 y otra vez `./sim.sh nav` |
-| no sale `PPO listo` en el log | se lanzó con `dwb`, o falta `policies/martha_holo.npz` |
+| no sale `PPO listo` en el log | se lanzó con `dwb`, o falta `policies/martha_tower_holo_thin_rev.npz` |
 | cambié código y no se nota | Ctrl+C y otra vez `./sim.sh nav` (recompila antes de lanzar) |
 | el contenedor es de otra carpeta | `./sim.sh stop` desde la carpeta vieja y lanzar desde esta |
 

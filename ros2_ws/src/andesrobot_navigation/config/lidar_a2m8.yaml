@@ -12,8 +12,9 @@ nav_drivers:
     channel_type: serial
     # El A2M8 habla a 115200 baudios (el C1 de Milo usa 460800). Con otro valor no arranca.
     serial_baudrate: 115200
-    # Frame del scan: el link "laser" del URDF, 0.19 m delante de base_link y con el plano del
-    # scan a 0.231 m del suelo. El mismo nombre que en Gazebo.
+    # Frame del scan: el link "laser" del URDF, 0.195 m delante de base_link, girado 180° (así está
+    # montado) y con el plano del scan a 0.231 m del suelo. El mismo nombre que en Gazebo. El giro
+    # lo da el URDF por TF: el driver no debe voltear el scan (flip_x_axis queda en false).
     frame_id: laser
     # false = el LiDAR va montado hacia arriba (no de cabeza).
     inverted: false
