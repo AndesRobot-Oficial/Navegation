@@ -11,6 +11,8 @@ Internos de Navegación: /nav/scan_filtered, /nav/cmd_vel_raw, /nav/cmd_vel_plan
 controller:=ppo (por defecto) o dwb elige quién decide las velocidades al seguir la ruta:
   ppo  la política de la tesis de Nicolás (ppo_controller.py, atiende /follow_path)
   dwb  el controlador clásico de Nav2, de respaldo y para comparar
+Con ppo: politica:= el .npz (por defecto /policies/martha_tower_holo_thin_rev.npz) y
+speed_scale:= cuánto se multiplica su velocidad (1.0, la del entrenamiento).
 
 Qué es cada nodo de la arquitectura:
   localization_node = map_server + amcl (+ filtro_torre, que limpia el scan)
@@ -122,7 +124,9 @@ def generate_launch_description():
         name='ppo_controller',
         output='screen',
         parameters=[{'use_sim_time': use_sim_time,
-                     'politica': LaunchConfiguration('politica')}],
+                     'politica': LaunchConfiguration('politica'),
+                     'speed_scale': ParameterValue(LaunchConfiguration('speed_scale'),
+                                                   value_type=float)}],
         remappings=tf + [('scan', '/nav/scan'), ('odom', '/base/odom'),
                          ('cmd_vel', '/nav/cmd_vel_planner')],
         condition=LaunchConfigurationEquals('controller', 'ppo'),
@@ -236,8 +240,10 @@ def generate_launch_description():
         DeclareLaunchArgument('controller', default_value='ppo', choices=['ppo', 'dwb'],
                               description='Quién decide las velocidades al seguir la ruta'),
         # policies/ de tu PC, que compose.yaml monta como /policies (igual que maps/).
-        DeclareLaunchArgument('politica', default_value='/policies/martha_holo.npz',
+        DeclareLaunchArgument('politica', default_value='/policies/martha_tower_holo_thin_rev.npz',
                               description='La política exportada de la tesis (.npz)'),
+        DeclareLaunchArgument('speed_scale', default_value='1.0',
+                              description='Multiplica la velocidad del PPO (1 = la del entrenamiento)'),
         filtro,
         map_server,
         amcl,

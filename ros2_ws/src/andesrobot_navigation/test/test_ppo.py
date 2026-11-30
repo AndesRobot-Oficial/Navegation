@@ -12,9 +12,9 @@ import pytest
 from andesrobot_navigation.ppo_core import ChequeoProgreso, comando_final, error_angular, llego
 
 # policies/ de la raíz del repo: en el contenedor está montada en /policies; en tu PC, más arriba.
-POLITICA = Path('/policies/martha_holo.npz')
+POLITICA = Path('/policies/martha_tower_holo_thin_rev.npz')
 if not POLITICA.is_file():
-    POLITICA = Path(__file__).resolve().parents[4] / 'policies' / 'martha_holo.npz'
+    POLITICA = Path(__file__).resolve().parents[4] / 'policies' / 'martha_tower_holo_thin_rev.npz'
 
 
 # ------------------------- El ajuste final -------------------------
@@ -93,6 +93,24 @@ def escena_libre():
     from martha_nav.sim2d.planner import Path as Ruta
     angulos = np.linspace(-math.pi, math.pi, 360, endpoint=False)
     return Ruta(np.array([[0.0, 0.0], [3.0, 0.0]])), np.full(360, 7.5), angulos
+
+
+def test_el_giro_del_lidar_pone_los_rayos_en_el_marco_del_robot():
+    # En Martha el LiDAR va girado 180°: su rayo de 0° mira hacia atrás del robot. ppo_controller
+    # le pasa ese giro (leído del TF) a scan_to_arrays. Un obstáculo pegado atrás, a 0.505 m del
+    # LiDAR (x = 0.195 - 0.505 = -0.31 m), tiene que quedar atrás y no adelante.
+    pytest.importorskip('martha_nav')
+    from types import SimpleNamespace
+
+    from martha_nav.robots import ROBOTS
+    from martha_nav.ros.policy_core import footprint_blocked
+    from martha_nav.ros.scan_adapter import scan_to_arrays
+    rangos = np.full(360, np.inf)
+    rangos[0] = 0.505
+    scan = SimpleNamespace(ranges=rangos, angle_min=0.0, angle_increment=2 * math.pi / 360)
+    robot = ROBOTS['martha_tower']
+    assert footprint_blocked(*scan_to_arrays(scan, math.pi), robot) == {'rear'}
+    assert footprint_blocked(*scan_to_arrays(scan, 0.0), robot) == set()
 
 
 def test_la_politica_entrega_velocidades_dentro_de_los_limites():
