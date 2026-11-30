@@ -197,10 +197,12 @@ Estado al 2026-10-24. La página dice cómo debe quedar el robot; aquí, lo que 
   medido el 2026-10-21 y, tras el elevador de la garra, el 2026-11-24).
 - **`/base/odom` en Gazebo**: `planar_move` lo publica directo, sin `/base/wheel_odom` ni EKF. Está
   permitido por la página mientras el EKF no exista.
-- **Base real**: todavía no hay `base_driver_node`, `imu_driver_node` ni EKF en este repo. Lo
-  decidido es la ESP32 con micro-ROS (publica `/base/imu` y el estado de cada rueda) y en el
-  laptop ros2_control con `topic_based_ros2_control` + `mecanum_drive_controller`, que publica
-  `/base/wheel_odom`.
+- **Base real**: es `andesrobot_base_driver`, del repo de Estructura, que la imagen descarga con
+  versión fija (`docker/martha.repos`). No usa ros2_control ni micro-ROS: `base_driver_node` es el
+  puente serie de la tesis con el ESP32 (el control de las ruedas está en el firmware) y publica
+  `/base/wheel_odom` y también `/base/imu` (el giro Z llega por el mismo puerto, así que no hay
+  `imu_driver_node` aparte, y su frame es `imu_link`). `odom_ekf_node` es el EKF de la tesis.
+  Todavía no escucha `/base/emergency_stop`.
 
 **Navegación (`andesrobot_navigation`, Nav2)**
 
