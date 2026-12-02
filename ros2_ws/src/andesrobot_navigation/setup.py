@@ -28,6 +28,8 @@ setup(
     entry_points={'console_scripts': [
         # ros2 run andesrobot_navigation ir_a sofa
         'ir_a = andesrobot_navigation.ir_a:main',
+        # ros2 run andesrobot_navigation marcar_lugar sofa /maps/<mapa>_lugares.yaml
+        'marcar_lugar = andesrobot_navigation.marcar_lugar:main',
         # el PPO de la tesis como controlador local (atiende /follow_path)
         'ppo_controller = andesrobot_navigation.ppo_controller:main',
         # gira en el lugar, despacio, mientras Visión busca (acción /nav/search_rotate)

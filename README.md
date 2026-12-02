@@ -38,11 +38,12 @@ portátil arriba.
 
 1. [Instalar (una vez por computador)](#1-instalar-una-vez-por-computador)
 2. [Simulación](#2-simulación)
-3. [Todos los comandos](#3-todos-los-comandos)
-4. [Qué hay en el repo](#4-qué-hay-en-el-repo)
-5. [El contrato: qué publica Martha](#5-el-contrato-qué-publica-martha)
-6. [Estado y lo que falta](#6-estado-y-lo-que-falta)
-7. [Problemas comunes](#7-problemas-comunes)
+3. [Martha física](#3-martha-física)
+4. [Todos los comandos](#4-todos-los-comandos)
+5. [Qué hay en el repo](#5-qué-hay-en-el-repo)
+6. [El contrato: qué publica Martha](#6-el-contrato-qué-publica-martha)
+7. [Estado y lo que falta](#7-estado-y-lo-que-falta)
+8. [Problemas comunes](#8-problemas-comunes)
 
 > Todo corre dentro de **Docker** (Ubuntu 22.04 + ROS 2 Humble), así que funciona igual en
 > cualquier Ubuntu (también 24.04 o 26.04). Tu código vive en tu PC (`~/martha_ws/ros2_ws`) y el
@@ -87,7 +88,7 @@ Sin esto igual funciona, pero Gazebo dibuja con la CPU (más lento).
 ### El workspace
 
 ```bash
-git clone https://github.com/Mocolax/martha_ws ~/martha_ws
+git clone https://github.com/AndesRobot-Oficial/Navegation ~/martha_ws
 cd ~/martha_ws
 ```
 
@@ -134,15 +135,10 @@ ros2 launch andesrobot_base_driver base_driver.launch.py
 
 Sin las reglas udev: `port:=/dev/ttyUSB0`. Detalle (protocolo, timeout de 500 ms) en el
 [README del paquete](https://github.com/AndesRobot-Oficial/Structure-Embedded-Systems_MATHA/tree/main/ros2_ws/src/andesrobot_base_driver).
+En el laptop de Martha se lanza desde el repo de Estructura con `./robot.sh base`.
 
-El **LiDAR real** (RPLIDAR A2M8) se lanza así y publica `/nav/scan` (frame `laser`, ~10 Hz):
-
-```bash
-ros2 launch andesrobot_navigation lidar.launch.py
-```
-
-Sin las reglas udev, dale el puerto a mano: `lidar_port:=/dev/ttyUSB0`. Compruébalo con
-`ros2 topic hz /nav/scan`.
+El **LiDAR real** (RPLIDAR A2M8) lo lanza `./robot.sh lidar` y publica `/nav/scan` (frame
+`laser`, ~10 Hz): ver [Martha física](#3-martha-física).
 
 ---
 
@@ -171,6 +167,33 @@ amarillas, `/base/odom`).
 **Revisar solo el modelo** (sin Gazebo): `./sim.sh modelo` abre RViz con Martha y sus frames.
 
 **Apagar:** `Ctrl+C` en la terminal 1 y después `./sim.sh stop`.
+
+### Hacer un mapa nuevo (modo mapeo)
+
+`slam_toolbox` arma el mapa mientras manejas a Martha: es el `slam_node` de la arquitectura
+(paquete `andesrobot_slam`). Publica el mapa en `/nav/map` y la TF `map → odom`.
+
+| Terminal | Comando | Qué hace |
+|:-:|---|---|
+| 1 | `./sim.sh mapear` | Gazebo + Martha + filtro de la torre + slam_toolbox + RViz |
+| 2 | `./sim.sh teleop` | manejar a Martha por toda la casa |
+| 3 | `./sim.sh mapa mi_casa` | guardar el mapa en `maps/mi_casa.pgm` + `maps/mi_casa.yaml` |
+
+Después: `./sim.sh nav mi_casa`.
+
+**Para que el mapa salga bien:** anda despacio, gira de a poco y vuelve por lugares que ya
+pasaste (así slam_toolbox "cierra el lazo" y el mapa cuadra). En RViz se ve crecer el mapa: gris =
+no visto, blanco = libre, negro = pared.
+
+> En el mapeo Martha parte **adentro del living**, pasada la puerta, y no afuera como en
+> `./sim.sh`: afuera de la casa el lidar no ve nada a menos de 8 m, así que esa zona no queda en el
+> mapa y Nav2 no podría planificar desde ahí. `./sim.sh nav <mapa>` parte en ese mismo punto con
+> los mapas que no son `casa`. Es la misma regla del robot real: **se navega partiendo donde
+> empezó el mapeo**, porque ahí está el origen del mapa.
+
+`./sim.sh mapa` no pisa un mapa que ya existe. Un mapa nuevo todavía no tiene lugares: la
+navegación igual arranca (se usa **2D Goal Pose** en RViz) y los lugares se anotan en
+`maps/<mapa>_lugares.yaml` como se explica abajo.
 
 ### Navegación autónoma: lugares con nombre
 
@@ -286,7 +309,107 @@ Navegación elige el mueble por esa dirección: con muebles juntos puede equivoc
 
 ---
 
-## 3. Todos los comandos
+## 3. Martha física
+
+En el **laptop de Martha**, con `./robot.sh` (el mismo esquema que el `robot.sh` de `milo_ws`).
+Corre en modo robot: el contenedor ve los USB (`docker/compose.robot.yaml`). Antes, una vez:
+las [reglas udev](#solo-en-el-laptop-de-martha-nombres-fijos-para-el-esp32-y-el-lidar).
+
+Martha física son **dos repos en el mismo laptop**, cada uno con su contenedor y su `robot.sh`.
+Se ven entre sí porque usan la red del host y el mismo `ROS_DOMAIN_ID` (12):
+
+| Repo | Comando | Qué levanta |
+|---|---|---|
+| [Estructura](https://github.com/AndesRobot-Oficial/Structure-Embedded-Systems_MATHA) | `./robot.sh base` | `base_driver_node` (ESP32, escucha `/cmd_vel`), `odom_ekf_node` (`/base/odom` y la TF `odom → base_footprint`) y el URDF (`robot_state_publisher`) |
+| Navegación (este) | `./robot.sh mapear` / `nav <mapa>` | LiDAR, filtro de la torre, slam_toolbox o AMCL + PPO/Nav2, twist_mux y RViz |
+
+Si no llega `/base/odom`, `./robot.sh mapear` y `./robot.sh nav` avisan. Como el URDF lo publica
+la base, aquí no se lanza otra vez (`MODELO=true` lo fuerza si la base corre con `modelo:=false`).
+
+### Paso a paso en un sitio nuevo
+
+**0 · La base** (en el repo de Estructura; se deja corriendo):
+
+```bash
+./robot.sh base
+```
+
+**1 · Revisar el LiDAR** (opcional, no necesita la base):
+
+```bash
+./robot.sh lidar
+```
+
+En RViz, con Martha quieta: los puntos **grises** son el scan crudo (`/nav/scan`) y los **rojos**
+el filtrado (`/nav/scan_filtered`). Sobre los postes de la torre tiene que haber gris sin rojo
+encima: el filtro los borró. ~10 scans por segundo: `./robot.sh shell` y `ros2 topic hz /nav/scan`.
+
+**2 · Mapear:**
+
+| Terminal | Comando | Qué hace |
+|:-:|---|---|
+| 1 | `./robot.sh mapear` | LiDAR + filtro de la torre + slam_toolbox + RViz |
+| 2 | `./robot.sh teleop` | manejar a Martha (despacio, volviendo por lugares ya vistos) |
+| 3 | `./robot.sh mapa sitio` | guardar el mapa en `maps/sitio.pgm` + `.yaml` |
+
+El mapa nace **donde está Martha al empezar**: ese punto es el origen (`x=0, y=0, yaw=0`). Marca
+el piso ahí (cinta) para volver a partir desde el mismo lugar. Después, Ctrl+C en la terminal 1.
+
+**3 · Navegar y anotar los lugares:**
+
+| Terminal | Comando | Qué hace |
+|:-:|---|---|
+| 1 | `./robot.sh nav sitio` | LiDAR + AMCL + PPO + twist_mux + RViz con ese mapa |
+| 2 | `./robot.sh teleop` | llevar a Martha a cada lugar |
+| 2 | `./robot.sh lugar sofa` | anotar dónde está Martha ahora como `sofa` en `maps/sitio_lugares.yaml` |
+
+Si Martha no está donde empezó el mapeo: **2D Pose Estimate** en RViz (clic donde está y
+arrastrar hacia donde mira). En cada lugar, Martha tiene que quedar **donde debe parar y mirando
+hacia donde debe mirar** al llegar. `./robot.sh lugar` con un nombre que ya existe lo corrige.
+
+Los lugares del reto HRI (los nombres que pide `hri_orchestrator`, en su `config/nombres.yaml`):
+
+| Lugar | Para qué |
+|---|---|
+| `indoor` | la puerta, donde recibe a los invitados |
+| `living_room` | la sala |
+| `sofa` | donde les ofrece asiento |
+| `coat_rack` | donde deja el bolso |
+
+**4 · Probar sin HRI:**
+
+```bash
+./robot.sh ir --lista
+```
+```bash
+./robot.sh ir sofa
+```
+
+`./robot.sh nav sitio dwb` usa Nav2 (DWB) en vez del PPO, de respaldo.
+
+> **⚠️ HRI con un mapa real.** HRI no manda el nombre del lugar: lee las coordenadas de **su
+> propia copia** de los lugares (`waypoints:` en `hri_orchestrator/config/topicos.yaml`, hoy
+> `casa_lugares.yaml`, la casa de Gazebo) y manda la pose a `/nav/navigate_to_pose`. Con Martha
+> física, esa línea tiene que apuntar al `maps/<sitio>_lugares.yaml` de este repo, el mismo que
+> anotó `./robot.sh lugar`. Si no, HRI manda a Martha a las coordenadas del sofá de la casa
+> virtual, que en el mapa real son cualquier punto.
+
+> **⚠️ Seguridad.** El filtro de seguridad todavía no está conectado: twist_mux publica directo
+> en `/cmd_vel`. Mientras tanto, alguien con el teleop abierto (el teclado le quita el control
+> a la navegación) y a mano el botón de apagado de Martha. Si `/cmd_vel` deja de llegar por
+> 0.5 s, el ESP32 suelta las ruedas: no frena, Martha rueda unos centímetros.
+
+**Opciones** (se escriben antes del comando):
+
+| Variable | Defecto | Para qué |
+|---|---|---|
+| `LIDAR=/dev/ttyUSB0` | `/dev/martha_lidar` | puerto del LiDAR si no instalaste las reglas udev |
+| `RVIZ=false` | `true` si hay pantalla | no abrir RViz (por SSH); `./robot.sh rviz` lo abre aparte, también desde otro PC de la red |
+| `MODELO=true` | lo que diga cada launch | lanzar aquí `robot_state_publisher` (solo si la base corre con `modelo:=false`) |
+
+---
+
+## 4. Todos los comandos
 
 | Comando | Qué hace |
 |---|---|
@@ -294,7 +417,7 @@ Navegación elige el mueble por esa dirección: con muebles juntos puede equivoc
 | `./sim.sh teleop` | manejar con el teclado (con Shift, de lado) |
 | `./sim.sh modelo` | solo el URDF en RViz, sin Gazebo |
 | `./sim.sh pruebas` | pruebas (pytest) de todos los paquetes |
-| `./sim.sh mecanum` | simulación con las ruedas mecanum y ros2_control (ver [Estado](#6-estado-y-lo-que-falta)) |
+| `./sim.sh mecanum` | simulación con las ruedas mecanum y ros2_control (ver [Estado](#7-estado-y-lo-que-falta)) |
 | `./sim.sh shell` | terminal dentro de Docker |
 | `./sim.sh build` | recompilar si cambiaste código |
 | `./sim.sh stop` | apagar el contenedor |
@@ -303,14 +426,26 @@ Navegación elige el mueble por esa dirección: con muebles juntos puede equivoc
 | `./sim.sh buscar <objeto> [mueble]` | prueba de búsqueda con una visión simulada |
 | `./sim.sh nav [mapa] [ppo\|dwb]` | navegación autónoma con un mapa de `maps/` (por defecto `casa`, con el PPO) |
 | `./sim.sh ir <lugar> [...]` | mandar a Martha a uno o varios waypoints (`--lista` para verlos) |
+| `./sim.sh mapear` | mapeo: Gazebo + slam_toolbox + RViz |
+| `./sim.sh mapa [nombre]` | guardar el mapa en `maps/` (por defecto `sim_AAAAMMDD_HHMM`) |
+| `./robot.sh` | en el laptop de Martha: deja listo el contenedor con acceso a los USB |
+| `./robot.sh lidar` | LiDAR real + filtro de la torre + RViz (no necesita la base) |
+| `./robot.sh mapear` | mapeo con Martha física |
+| `./robot.sh mapa [nombre]` | guardar el mapa en `maps/` (por defecto `martha_AAAAMMDD_HHMM`) |
+| `./robot.sh nav <mapa> [ppo\|dwb]` | navegación autónoma con Martha física (por defecto, el PPO) |
+| `./robot.sh lugar <nombre>` | anotar dónde está Martha ahora como un lugar del mapa con que corre `nav` |
+| `./robot.sh ir <lugar>` | mandar a Martha a un lugar del mapa con que corre `nav` |
+| `./robot.sh teleop` / `rviz` / `puertos` | teclado / RViz aparte / puertos USB para udev |
+| `./robot.sh shell` / `build` / `stop` | igual que en `sim.sh` |
 
 ---
 
-## 4. Qué hay en el repo
+## 5. Qué hay en el repo
 
 ```
 martha_ws/
-├── sim.sh                     todo se lanza desde aquí
+├── sim.sh                     todo lo de la simulación se lanza desde aquí
+├── robot.sh                   y lo de Martha física, desde aquí (en su laptop)
 ├── docker/                    imagen de Docker (la de milo_ws + lo que necesita Martha)
 │   ├── martha.repos           drivers que se compilan en la imagen (RPLIDAR y base, con versión fija)
 │   ├── compose.robot.yaml     extra para el laptop de Martha: acceso a los USB-serie
@@ -323,8 +458,10 @@ martha_ws/
 └── ros2_ws/src/
     ├── andesrobot_description   URDF de Martha (COPIA: el original está en el repo de Estructura)
     ├── andesrobot_gazebo        casa RoboCup@Home (y su generador, tools/) y spawn de Martha
-    ├── andesrobot_navigation    Nav2 + PPO (ppo_controller), twist_mux, filtro de la torre y waypoints
+    ├── andesrobot_navigation    Nav2 + PPO (ppo_controller), twist_mux, filtro de la torre,
+    │                            LiDAR real y waypoints (marcar_lugar los anota en el robot)
     ├── andesrobot_safety        safety_filter_node: frena en la dirección en que se mueve
+    ├── andesrobot_slam          modo mapeo: slam_toolbox (en Gazebo y en el robot)
     └── martha_nav               copia de la lógica del PPO de la tesis (no se edita aquí)
 ```
 
@@ -352,7 +489,7 @@ Milo (radio de giro 0.59 m).
 
 ---
 
-## 5. El contrato: qué publica Martha
+## 6. El contrato: qué publica Martha
 
 Navegación y Estructura se conectan solo por estos tópicos. En Gazebo los publican los plugins;
 en el robot real, los drivers. Nadie más cambia su código al pasar de uno a otro.
@@ -371,12 +508,14 @@ suyo: `ROS_DOMAIN_ID=31 ./sim.sh`.
 
 ---
 
-## 6. Estado y lo que falta
+## 7. Estado y lo que falta
 
 **Funciona:** Docker, Martha en la casa RoboCup@Home con `planar_move`, teleop holonómico, lidar e
 IMU simulados con los nombres del contrato, pruebas del URDF, navegación autónoma con Nav2 y el PPO
 de la tesis sobre el mapa de la casa, con waypoints con nombre, filtro de seguridad a 360° probado en
-Gazebo contra cajas (`andesrobot_safety/scripts/prueba_caja.py`).
+Gazebo contra cajas (`andesrobot_safety/scripts/prueba_caja.py`), modo mapeo con slam_toolbox en
+Gazebo, y `robot.sh` para Martha física (mapear, anotar lugares y navegar; todavía sin probar en el
+robot).
 
 **Lo que viene** (en este orden aproximado):
 
@@ -384,15 +523,14 @@ Gazebo contra cajas (`andesrobot_safety/scripts/prueba_caja.py`).
 |---|---|---|
 | Estructura | Probar en Martha la base real: puente serie con el ESP32 → `/base/wheel_odom` y `/base/imu`, EKF → `/base/odom` (ya está en la imagen, falta probarlo en el robot) | `andesrobot_base_driver` |
 | Estructura | Simulación mecanum completa: puente `/cmd_vel` → `mecanum_drive_controller` → `/base/odom` | `andesrobot_base` |
-| Navegación | SLAM (modo mapeo) en martha_ws. El driver del A2M8 real ya está (`lidar.launch.py`) y hay dos mapas reales del 2026-10-21 en `maps/` | `andesrobot_slam` |
 | Navegación | `/nav/pose` y el servicio `/nav/set_initial_pose` del contrato (hoy AMCL parte en la pose del launch) | `andesrobot_navigation` |
 | Navegación | Mapa y `base_zone` propios de Martha (la arquitectura los pide por robot; hoy `base` es la de Milo) | `maps/` |
 | Navegación | Conectar el filtro de seguridad: el mux pasa a publicar `/nav/cmd_vel_mux` | `andesrobot_navigation` |
-| Ambos | `robot.sh` para el portátil de Martha | raíz |
+| Navegación | Probar en Martha física `./robot.sh mapear`, `lugar` y `nav` con la base de Estructura | raíz |
 
 ---
 
-## 7. Problemas comunes
+## 8. Problemas comunes
 
 | Problema | Solución |
 |---|---|
@@ -401,6 +539,8 @@ Gazebo contra cajas (`andesrobot_safety/scripts/prueba_caja.py`).
 | Gazebo no abre (`exit 255`) | quedó un Gazebo colgado: `./sim.sh stop` |
 | El teleop no responde | haz clic en la terminal del teleop antes de apretar teclas |
 | Cambié código y no se nota | `./sim.sh build` (con la simulación abierta en otra terminal) |
+| Después de un `git pull`: *file 'xxx.launch.py' was not found* | un launch nuevo en un paquete que ya estaba compilado: `./sim.sh build` |
+| `./robot.sh mapear` o `nav` avisa *no llega /base/odom*, y el mapa no crece | falta la base (repo de Estructura) o usa otro `ROS_DOMAIN_ID` |
 | Martha no se mueve de lado | el teleop necesita **Shift** apretado (`J` / `L` mayúsculas) |
 | Con `./sim.sh nav`, `ir` se queda en *Esperando la acción* o Nav2 rechaza la meta | Nav2 no terminó de activarse (a veces se pierde una respuesta al arrancar, en el log sale `failed to send response`): `Ctrl+C` y otra vez `./sim.sh nav` |
 

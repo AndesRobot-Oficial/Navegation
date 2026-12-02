@@ -6,6 +6,7 @@ llevando a Martha al lugar y leyendo su pose con  ros2 run tf2_ros tf2_echo map 
 """
 
 import math
+import os
 
 import yaml
 
@@ -20,8 +21,14 @@ def load(path=None):
     Acepta dos formatos (los mismos de milo_ws):
       - simple, una línea por lugar:   sofa: {x: -3.15, y: -4.03, yaw: -1.55}
       - completo: frame_id: map  +  ubicaciones: {sofa: {...}, ...}  (room, id opcionales)
+
+    Si el archivo no existe (un mapa recién hecho, todavía sin lugares anotados) devuelve
+    ningún lugar en vez de fallar: así la navegación igual arranca con ese mapa.
     """
-    with open(path or DEFAULT_PATH) as fh:
+    path = path or DEFAULT_PATH
+    if not os.path.isfile(path):
+        return 'map', {}
+    with open(path) as fh:
         data = yaml.safe_load(fh) or {}
     if 'ubicaciones' in data:
         locs = data['ubicaciones']
@@ -32,6 +39,30 @@ def load(path=None):
         d.setdefault('yaw', 0.0)
         d['name'] = name
     return data.get('frame_id', 'map'), locs
+
+
+def save(path, name, x, y, yaw):
+    """Anota (o corrige) un lugar en el formato simple, una línea por lugar.
+
+    Edita el archivo línea por línea en vez de reescribirlo con yaml.dump, para no perder los
+    comentarios. Si el lugar ya estaba, cambia esa línea; si no, lo agrega al final. Devuelve True
+    si lo sobrescribió. Solo sirve con el formato simple (el de los mapas de maps/).
+    """
+    name = str(name).strip().lower().replace(' ', '_')
+    line = f'{name}: {{x: {x:.3f}, y: {y:.3f}, yaw: {yaw:.3f}}}\n'
+    lines = open(path).readlines() if os.path.isfile(path) else []
+    if any(ln.startswith('ubicaciones:') for ln in lines):
+        raise ValueError(f'{path} usa el formato completo (ubicaciones:): anótalo a mano')
+    old = [i for i, ln in enumerate(lines) if ln.split(':', 1)[0].strip() == name]
+    if old:
+        lines[old[0]] = line
+    else:
+        if lines and not lines[-1].endswith('\n'):
+            lines[-1] += '\n'
+        lines.append(line)
+    with open(path, 'w') as fh:
+        fh.writelines(lines)
+    return bool(old)
 
 
 def resolve(name, locs):

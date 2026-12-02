@@ -47,6 +47,11 @@ def test_formato_simple(tmp_path):
     assert locs['sofa']['name'] == 'sofa' and locs['mesa']['yaw'] == 0.0
 
 
+def test_sin_archivo_no_hay_lugares(tmp_path):
+    # Un mapa recién guardado todavía no tiene <mapa>_lugares.yaml: la navegación igual arranca.
+    assert U.load(str(tmp_path / 'nuevo_lugares.yaml')) == ('map', {})
+
+
 def test_resolve_por_nombre_y_prefijo():
     locs = {'dining_table': {'name': 'dining_table'}, 'table': {'name': 'table'},
             'base': {'name': 'base'}}
@@ -84,3 +89,23 @@ def test_martha_cabe_en_cada_waypoint(nombre):
                 f'{nombre} queda fuera del mapa'
             assert not ocupado[fila, col], \
                 f'la huella de Martha en {nombre} toca un obstáculo en ({x:.2f}, {y:.2f})'
+
+
+def test_save_anota_y_corrige_sin_perder_comentarios(tmp_path):
+    f = tmp_path / 'sitio_lugares.yaml'
+    f.write_text('# lugares del sitio\ninicio: {x: 0.0, y: 0.0, yaw: 0.0}')
+    assert U.save(f, 'sofa', 1.23456, -2.0, 1.5) is False
+    assert U.save(f, 'Living Room', 3.0, 4.0, 0.0) is False
+    assert U.save(f, 'sofa', 1.0, -2.5, -1.5) is True
+    texto = f.read_text()
+    assert texto.startswith('# lugares del sitio\n')
+    _, locs = U.load(str(f))
+    assert sorted(locs) == ['inicio', 'living_room', 'sofa']
+    assert (locs['sofa']['x'], locs['sofa']['y'], locs['sofa']['yaw']) == (1.0, -2.5, -1.5)
+
+
+def test_save_crea_el_archivo(tmp_path):
+    f = tmp_path / 'nuevo_lugares.yaml'
+    U.save(f, 'indoor', 0.5, 0.25, 3.0)
+    _, locs = U.load(str(f))
+    assert locs['indoor']['x'] == 0.5
