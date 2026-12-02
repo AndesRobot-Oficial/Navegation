@@ -46,7 +46,7 @@ portátil arriba.
 8. [Problemas comunes](#8-problemas-comunes)
 
 > Todo corre dentro de **Docker** (Ubuntu 22.04 + ROS 2 Humble), así que funciona igual en
-> cualquier Ubuntu (también 24.04 o 26.04). Tu código vive en tu PC (`~/martha_ws/ros2_ws`) y el
+> cualquier Ubuntu (también 24.04 o 26.04). Tu código vive en tu PC (`~/AndesRobot/Navegation/ros2_ws`) y el
 > contenedor lo ve como `/ros2_ws`: editas en tu PC y compilas/corres dentro de Docker con
 > `./sim.sh`.
 
@@ -87,9 +87,14 @@ Sin esto igual funciona, pero Gazebo dibuja con la CPU (más lento).
 
 ### El workspace
 
+Los dos repos de Martha van uno al lado del otro, en la misma carpeta (igual que en el README de
+Estructura). Para simular basta este; en el laptop de Martha van los dos:
+
 ```bash
-git clone https://github.com/AndesRobot-Oficial/Navegation ~/martha_ws
-cd ~/martha_ws
+mkdir -p ~/AndesRobot && cd ~/AndesRobot
+git clone https://github.com/AndesRobot-Oficial/Navegation.git
+git clone https://github.com/AndesRobot-Oficial/Structure-Embedded-Systems_MATHA.git
+cd Navegation
 ```
 
 > La **primera vez** que corras `./sim.sh` se demora harto (15-30 min): descarga la imagen de
@@ -325,6 +330,32 @@ Se ven entre sí porque usan la red del host y el mismo `ROS_DOMAIN_ID` (12):
 
 Si no llega `/base/odom`, `./robot.sh mapear` y `./robot.sh nav` avisan. Como el URDF lo publica
 la base, aquí no se lanza otra vez (`MODELO=true` lo fuerza si la base corre con `modelo:=false`).
+
+### Antes de la prueba: alistar el laptop de Martha
+
+Hazlo el día antes, con internet. Lo de la base (firmware del ESP32 y `./robot.sh base`) está en el
+README de Estructura.
+
+1. **Docker** y tu usuario en el grupo `docker` ([Instalar](#1-instalar-una-vez-por-computador)).
+2. **Los dos repos**, uno al lado del otro en `~/AndesRobot` ([El workspace](#el-workspace)). Si ya
+   estaban, al día:
+   ```bash
+   cd ~/AndesRobot/Navegation && git checkout main && git pull
+   ```
+   ```bash
+   cd ~/AndesRobot/Structure-Embedded-Systems_MATHA && git checkout main && git pull
+   ```
+3. **Construir la imagen ya**, no frente al equipo: la primera vez descarga y compila todo (15-30
+   min). Es la misma imagen `martha:humble` para los dos repos, así que basta una vez:
+   ```bash
+   cd ~/AndesRobot/Navegation && ./robot.sh
+   ```
+4. **Los puertos USB.** Con las [reglas udev](#solo-en-el-laptop-de-martha-nombres-fijos-para-el-esp32-y-el-lidar)
+   instaladas son `/dev/martha_esp32` y `/dev/martha_lidar`. Sin ellas, conecta el ESP32 y el
+   LiDAR, mira cuál es cuál con `./robot.sh puertos` (o desconectando uno) y pásalos a mano:
+   `LIDAR=/dev/ttyUSB1 ./robot.sh nav sitio` aquí y `ESP32=/dev/ttyUSB0 ./robot.sh base` en Estructura.
+5. **Probar el LiDAR** sin mover a Martha: `./robot.sh lidar` (paso 1 de abajo).
+6. **Avisarle a HRI** qué archivo de lugares usar (ver el aviso al final de esta sección).
 
 ### Paso a paso en un sitio nuevo
 
