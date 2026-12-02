@@ -16,8 +16,9 @@ Nada de esto se ha probado en la Martha real.
 ## 0. Una vez
 
 ```bash
-git clone https://github.com/AndesRobot-Oficial/Navegation ~/martha_ws_oficial
-cd ~/martha_ws_oficial
+mkdir -p ~/AndesRobot && cd ~/AndesRobot
+git clone https://github.com/AndesRobot-Oficial/Navegation.git
+cd Navegation
 ```
 
 La primera vez `./sim.sh` construye la imagen de Docker y compila (varios minutos). Si ya tienes
